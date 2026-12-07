@@ -149,7 +149,10 @@ export default {
         openrouter: { configured: Boolean(env.OPENROUTER_API_KEY), models: ["openrouter/auto"] },
       } });
     }
-    if (url.pathname === "/api/transcribe") {\n      if (request.method !== "POST") return json({ error: { message: "روش درخواست مجاز نیست." } }, 405);\n      return handleTranscribe(request, env);\n    }\n    if (url.pathname === "/api/chat") {
+    if (url.pathname === "/api/transcribe") {
+      if (request.method !== "POST") return json({ error: { message: "روش درخواست مجاز نیست." } }, 405);
+      return handleTranscribe(request, env);
+    }
       if (request.method !== "POST") return json({ error: { message: "روش درخواست مجاز نیست." } }, 405);
       return handleChat(request, env);
     }
