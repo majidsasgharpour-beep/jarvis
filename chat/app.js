@@ -12,6 +12,12 @@ function save(name, value) {
 }
 
 const cfg = Object.assign({ provider: "gemini", models: {}, lists: {} }, load("jarvis.cfg", {}));
+// Remove API keys saved by the previous browser-only version during migration.
+if (cfg.keys || cfg.base) {
+  delete cfg.keys;
+  delete cfg.base;
+  save("jarvis.cfg", cfg);
+}
 let providerAvailability = {};
 let chats = load("jarvis.chats", []);
 let current = null; // chat on screen, null = new chat
