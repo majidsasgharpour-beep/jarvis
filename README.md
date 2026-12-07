@@ -36,12 +36,12 @@ Supported providers: `openai`, `openrouter`, and `gemini`. The gateway streams p
 - Do not put API keys in source files, chat messages, or browser localStorage.
 - Keep provider keys in Cloudflare Worker secrets.
 - The gateway validates provider, model identifier, message roles, message count, and input size.
-- The chat client must be updated to use this gateway before removing its legacy browser-key configuration.
+- The chat client now sends chat requests through this same-origin gateway; provider keys are no longer entered in the browser settings.
 - Command execution must use a narrow, explicit allowlist and require confirmation for every action with external or irreversible effects. Arbitrary shell execution is out of scope.
 
 ## Current capability status
 
-The existing chat UI is a static browser app. Voice input/output, image understanding, and approved action tools are planned follow-on work; they are not enabled merely by deploying this API gateway.
+The existing chat UI is a static browser app. Persian speech input (where the browser supports Web Speech API) and spoken assistant replies are available in the chat UI. Image understanding and approved action tools remain follow-on work; they are not enabled merely by deploying this API gateway.
 
 ## Local development
 
