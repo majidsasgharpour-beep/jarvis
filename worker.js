@@ -92,6 +92,15 @@ export default {
     if (url.pathname === "/api/health" && request.method === "GET") {
       return json({ ok: true, service: "jarvis-api" });
     }
+    if (url.pathname === "/api/models" && request.method === "GET") {
+      return json({
+        providers: {
+          openai: { configured: Boolean(env.OPENAI_API_KEY), models: ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4o"] },
+          gemini: { configured: Boolean(env.GEMINI_API_KEY), models: ["gemini-2.5-flash", "gemini-2.0-flash"] },
+          openrouter: { configured: Boolean(env.OPENROUTER_API_KEY), models: ["openrouter/auto"] },
+        },
+      });
+    }
     if (url.pathname === "/api/chat") {
       if (request.method !== "POST") return json({ error: { message: "روش درخواست مجاز نیست." } }, 405);
       return handleChat(request, env);
