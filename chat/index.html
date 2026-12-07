@@ -56,22 +56,16 @@
           <option value="gemini">Google Gemini</option>
           <option value="openai">OpenAI (ChatGPT)</option>
           <option value="openrouter">OpenRouter</option>
-          <option value="custom">سرویس دلخواه (سازگار با OpenAI)</option>
+          
         </select>
       </label>
-      <label id="base-row">آدرس پایه‌ی API
-        <input id="base" type="url" dir="ltr" placeholder="https://example.com/v1" autocomplete="off">
-      </label>
-      <label>کلید API
-        <input id="key" type="password" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="کلید را اینجا بچسبان">
-      </label>
-      <a id="key-link" class="key-link" target="_blank" rel="noopener">دریافت کلید</a>
+      <p class="hint">کلیدهای سرویس فقط در Cloudflare Worker Secrets نگهداری می‌شوند؛ در این صفحه کلید وارد نکن.</p>
       <button type="button" class="primary" id="test">وصل شو</button>
       <p class="status" id="status" role="status"></p>
       <label id="model-row">مدل
         <select id="model" dir="ltr"></select>
       </label>
-      <p class="hint">کلید فقط در همین گوشی ذخیره می‌شود و فقط برای همان سرویس فرستاده می‌شود.</p>
+      <p class="hint">برای فعال‌سازی هر سرویس، مدیر پروژه باید کلید آن را در Cloudflare Worker Secrets ثبت کند.</p>
       <p class="hint">نصب روی آیفون: در Safari دکمه‌ی اشتراک‌گذاری، بعد «Add to Home Screen».</p>
       <div class="dialog-actions">
         <button type="button" class="ghost" id="forget">حذف کلید</button>
