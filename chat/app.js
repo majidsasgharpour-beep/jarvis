@@ -539,6 +539,37 @@ $("forget").onclick = () => {
   status("انتخاب مدل محلی پاک شد.", "ok");
 };
 
+/* ---------- Safe, user-confirmed browser actions ---------- */
+const toolsDialog = $("tools-dialog");
+$("tools-open").addEventListener("click", () => toolsDialog.showModal());
+$("tools-close").addEventListener("click", () => toolsDialog.close());
+
+$("web-search").addEventListener("click", () => {
+  const query = $("web-query").value.trim();
+  if (!query) { alert("ابتدا عبارت جستجو را وارد کن."); return; }
+  if (!confirm("جستجوی وب در یک زبانه جدید باز شود؟")) return;
+  const target = "https://www.google.com/search?q=" + encodeURIComponent(query);
+  window.open(target, "_blank", "noopener,noreferrer");
+});
+
+$("open-link").addEventListener("click", () => {
+  const raw = $("open-url").value.trim();
+  let target;
+  try { target = new URL(raw); } catch { alert("نشانی اینترنتی معتبر نیست."); return; }
+  if (target.protocol !== "https:") { alert("فقط نشانی‌های امن HTTPS مجاز هستند."); return; }
+  if (!confirm("این نشانی در زبانه جدید باز شود؟\\n" + target.href)) return;
+  window.open(target.href, "_blank", "noopener,noreferrer");
+});
+
+$("copy-last").addEventListener("click", async () => {
+  const last = [...(current?.messages || [])].reverse().find((m) => m.role === "assistant" && m.text);
+  if (!last) { alert("هنوز پاسخی برای کپی وجود ندارد."); return; }
+  try {
+    await navigator.clipboard.writeText(last.text);
+    alert("آخرین پاسخ کپی شد.");
+  } catch { alert("مرورگر اجازه دسترسی به کلیپ‌بورد نداد."); }
+});
+
 /* ---------- Theme, keyboard height, offline shell ---------- */
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
