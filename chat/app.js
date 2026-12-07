@@ -22,6 +22,16 @@ let providerAvailability = {};
 let chats = load("jarvis.chats", []);
 let current = null; // chat on screen, null = new chat
 let active = null;  // { chat, controller } while a reply is streaming
+let pendingImage = null;
+
+function saveChats() {
+  // Images are sent for the current request but are not persisted in browser history.
+  const safeChats = chats.map((chat) => ({
+    ...chat,
+    messages: chat.messages.map(({ image, ...message }) => message),
+  }));
+  save("jarvis.chats", safeChats);
+}
 
 const connected = () => Boolean(providerAvailability[cfg.provider] && cfg.models[cfg.provider]);
 
@@ -115,7 +125,7 @@ async function streamReply(history, signal, onText) {
     body: JSON.stringify({
       provider,
       model,
-      messages: history.map((m) => ({ role: m.role, content: m.text })),
+      messages: history.map((m) => ({ role: m.role, content: m.text, ...(m.image ? { image: m.image } : {}) })),
     }),
   });
   if (!res.ok) throw await failure(res);
@@ -155,7 +165,22 @@ function messageEl(m, chat) {
   bubble.className = "bubble";
   bubble.dir = "auto";
   const streaming = active?.reply === m;
-  if (m.role === "user") bubble.textContent = m.text;
+  if (m.role === "user") {
+    bubble.textContent = m.text;
+    if (m.image) {
+      const image = document.createElement("img");
+      image.className = "message-image";
+      image.src = m.image;
+      image.alt = "تصویر پیوست‌شده";
+      image.loading = "lazy";
+      bubble.append(image);
+    } else if (m.hasImage) {
+      const label = document.createElement("small");
+      label.className = "image-label";
+      label.textContent = "📎 تصویر پیوست‌شده (برای حفظ حریم خصوصی در تاریخچه ذخیره نشده است)";
+      bubble.append(label);
+    }
+  }
   else {
     bubble.removeAttribute("dir");
     bubble.innerHTML = markdown(m.text) + (streaming && !m.text ? '<span class="typing"></span>' : "");
@@ -208,7 +233,7 @@ function renderHistory() {
       if (active?.chat === chat) active.controller.abort();
       chats = chats.filter((c) => c !== chat);
       if (current === chat) current = null;
-      save("jarvis.chats", chats);
+      saveChats();
       refresh();
     };
     row.append(open, del);
@@ -225,7 +250,7 @@ function renderStatus() {
 
 function renderSend() {
   $("composer").classList.toggle("busy", Boolean(active));
-  $("send").disabled = !active && !$("input").value.trim();
+  $("send").disabled = !active && !$("input").value.trim() && !pendingImage;
   $("send").setAttribute("aria-label", active ? "توقف" : "ارسال");
 }
 
@@ -233,7 +258,7 @@ function refresh() { renderHistory(); renderMessages(); renderStatus(); renderSe
 
 async function answer(chat) {
   const reply = { role: "assistant", text: "" };
-  const history = chat.messages.filter((m) => m.text).map(({ role, text }) => ({ role, text }));
+  const history = chat.messages.filter((m) => m.text || m.image).map(({ role, text, image }) => ({ role, text, image }));
   const controller = new AbortController();
   chat.messages.push(reply);
   active = { chat, controller, reply };
@@ -262,7 +287,7 @@ async function answer(chat) {
   }
   cancelAnimationFrame(frame);
   active = null;
-  save("jarvis.chats", chats);
+  saveChats();
   paint();
   renderSend();
 }
@@ -270,13 +295,15 @@ async function answer(chat) {
 function submit() {
   const input = $("input");
   const text = input.value.trim();
-  if (!text || active) return;
+  if ((!text && !pendingImage) || active) return;
   if (!connected()) { openSettings(); return; }
   if (!current) {
     current = { title: text.slice(0, 40), messages: [] };
     chats.unshift(current);
   }
-  current.messages.push({ role: "user", text });
+  current.messages.push({ role: "user", text: text || "لطفاً این تصویر را بررسی کن.", ...(pendingImage ? { image: pendingImage, hasImage: true } : {}) });
+  pendingImage = null;
+  updateImagePreview();
   input.value = "";
   grow();
   save("jarvis.chats", chats);
@@ -347,6 +374,67 @@ if (!SpeechRecognition) {
     try { recognition.start(); } catch { listening = false; }
   });
 }
+
+const imageFile = $("image-file");
+const attachButton = $("attach");
+const imagePreview = $("image-preview");
+
+function updateImagePreview() {
+  imagePreview.hidden = !pendingImage;
+  if (pendingImage) {
+    $("preview-image").src = pendingImage;
+    $("preview-name").textContent = "تصویر آماده ارسال";
+  } else {
+    $("preview-image").removeAttribute("src");
+    $("preview-name").textContent = "";
+  }
+  renderSend();
+}
+
+function readAndCompressImage(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) return reject(new Error("فقط تصویر JPG، PNG یا WebP مجاز است."));
+    if (file.size > 10 * 1024 * 1024) return reject(new Error("حجم تصویر باید کمتر از ۱۰ مگابایت باشد."));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("خواندن تصویر ناموفق بود."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("فایل تصویر قابل خواندن نیست."));
+      img.onload = () => {
+        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return reject(new Error("پردازش تصویر در این مرورگر پشتیبانی نمی‌شود."));
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.78));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+attachButton.addEventListener("click", () => imageFile.click());
+imageFile.addEventListener("change", async () => {
+  const file = imageFile.files?.[0];
+  if (!file) return;
+  attachButton.disabled = true;
+  try {
+    pendingImage = await readAndCompressImage(file);
+    updateImagePreview();
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    attachButton.disabled = false;
+    imageFile.value = "";
+  }
+});
+$("remove-image").addEventListener("click", () => {
+  pendingImage = null;
+  updateImagePreview();
+});
 
 $("input").addEventListener("input", () => { grow(); renderSend(); });
 $("input").addEventListener("keydown", (e) => {
