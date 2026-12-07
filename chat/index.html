@@ -30,6 +30,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
         </button>
         <div class="title"><strong>جارویس</strong><small id="model-label" dir="ltr"></small></div>
+        <button class="icon-btn" id="tools-open" type="button" aria-label="ابزارهای اجرایی" title="ابزارهای اجرایی">⚙</button>
         <button class="connect" id="connect" type="button"><i class="dot" aria-hidden="true"></i><span id="connect-text">اتصال API</span></button>
       </header>
 
@@ -38,12 +39,20 @@
       <form class="composer" id="composer">
         <div class="box">
           <textarea id="input" rows="1" dir="auto" placeholder="پیامت را بنویس…" aria-label="پیام"></textarea>
+          <input id="image-file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+          <button class="icon-btn" id="attach" type="button" aria-label="افزودن تصویر" title="افزودن تصویر">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h7a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-7M5 12h10m-5-5 5 5-5 5"/></svg>
+          </button>
+          <button class="icon-btn" id="mic" type="button" aria-label="ورودی صوتی" title="تبدیل گفتار به متن">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg>
+          </button>
           <button class="send" id="send" type="submit" aria-label="ارسال">
             <svg class="i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
             <svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
           </button>
         </div>
-        <p class="note">هوش مصنوعی ممکن است اشتباه کند. موارد مهم را بررسی کن.</p>
+        <div class="image-preview" id="image-preview" hidden><img id="preview-image" alt="پیش‌نمایش تصویر پیوست‌شده"><span id="preview-name"></span><button type="button" id="remove-image" aria-label="حذف تصویر">×</button></div>
+        <p class="note">تصویرها برای تحلیل به سرویس هوش مصنوعی انتخاب‌شده ارسال می‌شوند.</p>
       </form>
     </main>
   </div>
@@ -56,22 +65,16 @@
           <option value="gemini">Google Gemini</option>
           <option value="openai">OpenAI (ChatGPT)</option>
           <option value="openrouter">OpenRouter</option>
-          <option value="custom">سرویس دلخواه (سازگار با OpenAI)</option>
+          
         </select>
       </label>
-      <label id="base-row">آدرس پایه‌ی API
-        <input id="base" type="url" dir="ltr" placeholder="https://example.com/v1" autocomplete="off">
-      </label>
-      <label>کلید API
-        <input id="key" type="password" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="کلید را اینجا بچسبان">
-      </label>
-      <a id="key-link" class="key-link" target="_blank" rel="noopener">دریافت کلید</a>
+      <p class="hint">کلیدهای سرویس فقط در Cloudflare Worker Secrets نگهداری می‌شوند؛ در این صفحه کلید وارد نکن.</p>
       <button type="button" class="primary" id="test">وصل شو</button>
       <p class="status" id="status" role="status"></p>
       <label id="model-row">مدل
         <select id="model" dir="ltr"></select>
       </label>
-      <p class="hint">کلید فقط در همین گوشی ذخیره می‌شود و فقط برای همان سرویس فرستاده می‌شود.</p>
+      <p class="hint">برای فعال‌سازی هر سرویس، مدیر پروژه باید کلید آن را در Cloudflare Worker Secrets ثبت کند.</p>
       <p class="hint">نصب روی آیفون: در Safari دکمه‌ی اشتراک‌گذاری، بعد «Add to Home Screen».</p>
       <div class="dialog-actions">
         <button type="button" class="ghost" id="forget">حذف کلید</button>
@@ -80,6 +83,22 @@
     </form>
   </dialog>
 
+  <dialog id="tools-dialog">
+    <form id="tools-form" novalidate>
+      <h2>ابزارهای اجرایی امن</h2>
+      <p class="hint">هر اقدام فقط پس از تأیید تو اجرا می‌شود. جارویس به فرمان دلخواه سیستم‌عامل یا فایل‌های دستگاه دسترسی ندارد.</p>
+      <label>جستجو در وب
+        <input id="web-query" type="search" placeholder="عبارت موردنظر را بنویس">
+      </label>
+      <button type="button" class="primary" id="web-search">جستجو در وب</button>
+      <label>باز کردن نشانی اینترنتی (HTTPS)
+        <input id="open-url" type="url" dir="ltr" placeholder="https://example.com">
+      </label>
+      <button type="button" class="primary" id="open-link">باز کردن لینک</button>
+      <button type="button" class="ghost" id="copy-last">کپی آخرین پاسخ جارویس</button>
+      <div class="dialog-actions"><button type="button" class="ghost" id="tools-close">بستن</button></div>
+    </form>
+  </dialog>
   <script src="app.js"></script>
 </body>
 </html>
