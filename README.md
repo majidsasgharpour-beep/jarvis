@@ -34,7 +34,7 @@ Supported providers: `openai`, `openrouter`, and `gemini`. The gateway streams p
 ## Security notes
 
 - Do not put API keys in source files, chat messages, or browser localStorage.
-- Keep provider keys in Cloudflare Worker secrets.
+- Keep provider keys in Cloudflare Worker secrets. The audio transcription endpoint uses OPENAI_API_KEY and never exposes it to the browser.
 - The gateway validates provider, model identifier, message roles, message count, input size, and image data URLs. Image payloads are sent only to the selected AI provider.
 - The chat compresses selected images in the browser before sending them. Image bytes are not saved to local chat history; only a placeholder remains after reload.
 - The chat client now sends chat requests through this same-origin gateway; provider keys are no longer entered in the browser settings.
@@ -42,7 +42,7 @@ Supported providers: `openai`, `openrouter`, and `gemini`. The gateway streams p
 
 ## Current capability status
 
-The existing chat UI is a static browser app. Persian speech input (where the browser supports Web Speech API), spoken assistant replies, and image attachments for vision-capable models are available in the chat UI. The chat includes a small allowlisted browser action palette: confirmed web search, opening HTTPS links, and copying the latest answer. These actions run only after user confirmation; arbitrary shell, filesystem, or unrestricted system commands are intentionally excluded.
+The existing chat UI is a static browser app. Persian speech input uses the browser Web Speech API where available; otherwise, supported browsers can record up to 45 seconds and send the audio to the Worker for Persian transcription through OpenAI Whisper. The recording is not stored in chat history. This fallback requires OPENAI_API_KEY and microphone permission. Spoken assistant replies and image attachments for vision-capable models are also available. The chat includes a small allowlisted browser action palette: confirmed web search, opening HTTPS links, and copying the latest answer. These actions run only after user confirmation; arbitrary shell, filesystem, or unrestricted system commands are intentionally excluded.
 
 ## Local development
 
