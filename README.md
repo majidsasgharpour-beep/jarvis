@@ -42,7 +42,7 @@ Supported providers: `openai`, `openrouter`, and `gemini`. The gateway streams p
 
 ## Current capability status
 
-The existing chat UI is a static browser app. Persian speech input uses the browser Web Speech API where available; otherwise, supported browsers can record up to 45 seconds and send the audio to the Worker for Persian transcription through OpenAI Whisper. The recording is not stored in chat history. This fallback requires OPENAI_API_KEY and microphone permission. Spoken assistant replies and image attachments for vision-capable models are also available. The chat includes a small allowlisted browser action palette: confirmed web search, opening HTTPS links, and copying the latest answer. These actions run only after user confirmation; arbitrary shell, filesystem, or unrestricted system commands are intentionally excluded.
+The existing chat UI is a static browser app. Persian speech input uses the browser Web Speech API where available; if it is missing or fails, supported browsers can fall back to recording up to 45 seconds and sending the audio to the Worker for Persian transcription through OpenAI Whisper. The Worker normalizes MediaRecorder MIME types, including codec parameters commonly attached to WebM recordings. The recording is not stored in chat history. This fallback requires OPENAI_API_KEY and microphone permission. Spoken assistant replies and image attachments for vision-capable models are also available. The chat includes a small allowlisted browser action palette: confirmed web search, opening HTTPS links, and copying the latest answer. These actions run only after user confirmation; arbitrary shell, filesystem, or unrestricted system commands are intentionally excluded.
 
 ## Local development
 
