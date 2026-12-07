@@ -42,7 +42,7 @@ Supported providers: `openai`, `openrouter`, and `gemini`. The gateway streams p
 
 ## Current capability status
 
-The existing chat UI is a static browser app. Persian speech input (where the browser supports Web Speech API), spoken assistant replies, and image attachments for vision-capable models are available in the chat UI. A controlled action system with explicit confirmation remains follow-on work; arbitrary shell or unrestricted system commands are intentionally excluded.
+The existing chat UI is a static browser app. Persian speech input (where the browser supports Web Speech API), spoken assistant replies, and image attachments for vision-capable models are available in the chat UI. The chat includes a small allowlisted browser action palette: confirmed web search, opening HTTPS links, and copying the latest answer. These actions run only after user confirmation; arbitrary shell, filesystem, or unrestricted system commands are intentionally excluded.
 
 ## Local development
 
