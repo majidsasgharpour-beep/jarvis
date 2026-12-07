@@ -163,7 +163,7 @@ function messageEl(m, chat) {
     el.append(p);
   }
   if (m.role !== "user" && !streaming) {
-    if (m.text) el.insertAdjacentHTML("beforeend", '<button type="button" class="copy" data-copy="message">کپی</button>');
+    if (m.text) el.insertAdjacentHTML("beforeend", '<button type="button" class="copy" data-copy="message">کپی</button><button type="button" class="copy speak" data-speak="message">پخش صوتی</button>');
     if (m.error && chat.messages.at(-1) === m) el.insertAdjacentHTML("beforeend", '<button type="button" class="retry">تلاش دوباره</button>');
   }
   el.message = m;
@@ -293,6 +293,15 @@ box.addEventListener("click", (e) => {
     copy(button.closest(".code").querySelector("pre").textContent, button);
   } else if (button.dataset.copy === "message") {
     copy(button.closest(".msg").message.text, button);
+  } else if (button.dataset.speak === "message") {
+    if (!("speechSynthesis" in window)) { button.textContent = "پشتیبانی نمی‌شود"; return; }
+    const utterance = new SpeechSynthesisUtterance(button.closest(".msg").message.text);
+    utterance.lang = "fa-IR";
+    button.textContent = "در حال پخش…";
+    utterance.onend = () => { button.textContent = "پخش صوتی"; };
+    utterance.onerror = () => { button.textContent = "خطا در پخش"; };
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
   } else if (button.classList.contains("retry") && !active) {
     if (!connected()) { openSettings(); return; }
     current.messages.pop();
@@ -304,6 +313,33 @@ function grow() {
   const input = $("input");
   input.style.height = "auto";
   input.style.height = `${input.scrollHeight}px`;
+}
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const mic = $("mic");
+if (!SpeechRecognition) {
+  mic.disabled = true;
+  mic.title = "مرورگر از تشخیص گفتار پشتیبانی نمی‌کند";
+} else {
+  let recognition = null;
+  let listening = false;
+  mic.addEventListener("click", () => {
+    if (listening) { recognition?.stop(); return; }
+    recognition = new SpeechRecognition();
+    recognition.lang = "fa-IR";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onstart = () => { listening = true; mic.classList.add("listening"); mic.setAttribute("aria-label", "توقف ضبط"); };
+    recognition.onresult = (event) => {
+      const transcript = Array.from(event.results).map((item) => item[0].transcript).join("");
+      $("input").value = transcript;
+      grow();
+      renderSend();
+    };
+    recognition.onerror = () => { listening = false; mic.classList.remove("listening"); mic.setAttribute("aria-label", "ورودی صوتی"); };
+    recognition.onend = () => { listening = false; mic.classList.remove("listening"); mic.setAttribute("aria-label", "ورودی صوتی"); };
+    try { recognition.start(); } catch { listening = false; }
+  });
 }
 
 $("input").addEventListener("input", () => { grow(); renderSend(); });
