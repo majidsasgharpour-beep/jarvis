@@ -1,11 +1,6 @@
 "use strict";
 
-const PROVIDERS = {
-  gemini: { base: "https://generativelanguage.googleapis.com/v1beta", keyUrl: "https://aistudio.google.com/apikey" },
-  openai: { base: "https://api.openai.com/v1", keyUrl: "https://platform.openai.com/api-keys" },
-  openrouter: { base: "https://openrouter.ai/api/v1", keyUrl: "https://openrouter.ai/keys" },
-  custom: { base: "", keyUrl: "" },
-};
+const PROVIDERS = { gemini: "Google Gemini", openai: "OpenAI", openrouter: "OpenRouter" };
 
 const $ = (id) => document.getElementById(id);
 
@@ -16,13 +11,13 @@ function save(name, value) {
   try { localStorage.setItem(name, JSON.stringify(value)); } catch { /* storage full or blocked */ }
 }
 
-const cfg = Object.assign({ provider: "gemini", keys: {}, models: {}, lists: {}, base: "" }, load("jarvis.cfg", {}));
+const cfg = Object.assign({ provider: "gemini", models: {}, lists: {} }, load("jarvis.cfg", {}));
+let providerAvailability = {};
 let chats = load("jarvis.chats", []);
 let current = null; // chat on screen, null = new chat
 let active = null;  // { chat, controller } while a reply is streaming
 
-const baseOf = (provider) => (provider === "custom" ? cfg.base : PROVIDERS[provider].base);
-const connected = () => Boolean(cfg.keys[cfg.provider] && cfg.models[cfg.provider]);
+const connected = () => Boolean(providerAvailability[cfg.provider] && cfg.models[cfg.provider]);
 
 /* ---------- Markdown (all input is escaped before any tag is added) ---------- */
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -75,10 +70,6 @@ function markdown(src) {
 }
 
 /* ---------- API ---------- */
-function headers(provider, key) {
-  return provider === "gemini" ? { "x-goog-api-key": key } : { Authorization: `Bearer ${key}` };
-}
-
 async function failure(res) {
   let detail = "";
   try {
@@ -100,25 +91,6 @@ async function failure(res) {
 
 const readable = (err) => (err.shown ? err.message : "ارتباط برقرار نشد. اینترنت، VPN و آدرس API را بررسی کن.");
 
-async function listModels(provider, key, base) {
-  const get = async (path) => {
-    const res = await fetch(base + path, { headers: headers(provider, key), signal: AbortSignal.timeout(20000) });
-    if (!res.ok) throw await failure(res);
-    return res.json();
-  };
-  if (provider === "gemini") {
-    const data = await get("/models?pageSize=1000");
-    return (data.models || [])
-      .filter((m) => m.supportedGenerationMethods?.includes("generateContent") && !/tts|image|embedding|audio/i.test(m.name))
-      .map((m) => m.name.replace(/^models\//, ""));
-  }
-  if (provider === "openrouter") await get("/key"); // its model list is public, so check the key separately
-  const data = await get("/models");
-  let ids = (data.data || []).map((m) => m.id);
-  if (provider === "openai") ids = ids.filter((id) => !/embed|whisper|tts|dall-e|moderation|audio|realtime|image|transcribe|sora/i.test(id));
-  return ids.sort();
-}
-
 function preferred(provider, ids) {
   const wanted = { gemini: ["gemini-flash-latest"], openrouter: ["openrouter/auto"] }[provider] || [];
   return wanted.find((id) => ids.includes(id))
@@ -128,17 +100,18 @@ function preferred(provider, ids) {
 }
 
 async function streamReply(history, signal, onText) {
-  const p = cfg.provider;
-  const model = cfg.models[p];
-  let url, body;
-  if (p === "gemini") {
-    url = `${baseOf(p)}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
-    body = { contents: history.map((m) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.text }] })) };
-  } else {
-    url = `${baseOf(p)}/chat/completions`;
-    body = { model, stream: true, messages: history.map((m) => ({ role: m.role, content: m.text })) };
-  }
-  const res = await fetch(url, { method: "POST", signal, headers: { "Content-Type": "application/json", ...headers(p, cfg.keys[p]) }, body: JSON.stringify(body) });
+  const provider = cfg.provider;
+  const model = cfg.models[provider];
+  const res = await fetch("/api/chat", {
+    method: "POST",
+    signal,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      provider,
+      model,
+      messages: history.map((m) => ({ role: m.role, content: m.text })),
+    }),
+  });
   if (!res.ok) throw await failure(res);
 
   const reader = res.body.getReader();
@@ -151,15 +124,15 @@ async function streamReply(history, signal, onText) {
     let json;
     try { json = JSON.parse(data); } catch { return; }
     if (json.error) { const e = new Error(json.error.message || "خطا در پاسخ"); e.shown = true; throw e; }
-    const piece = p === "gemini"
+    const piece = provider === "gemini"
       ? (json.candidates?.[0]?.content?.parts || []).filter((x) => !x.thought).map((x) => x.text || "").join("")
       : json.choices?.[0]?.delta?.content || "";
     if (piece) onText(piece);
   };
   for (;;) {
     const { done, value } = await reader.read();
-    buffer += done ? decoder.decode() + "\n" : decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n");
+    buffer += done ? decoder.decode() + "\\n" : decoder.decode(value, { stream: true });
+    const lines = buffer.split("\\n");
     buffer = lines.pop();
     lines.forEach(handle);
     if (done) break;
@@ -220,7 +193,15 @@ function renderHistory() {
     row.className = "item" + (chat === current ? " active" : "");
     const open = document.createElement("button");
     open.type = "button"; open.className = "open"; open.dir = "auto"; open.textContent = chat.title;
-    open.onclick = () => { current = chat; refresh(); drawer(false); };
+    open.onclick = () => { current = chat; refresh();
+fetch("/api/models", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((data) => {
+  if (!data?.providers) return;
+  providerAvailability = Object.fromEntries(Object.entries(data.providers).map(([name, value]) => [name, Boolean(value.configured)]));
+  for (const [name, value] of Object.entries(data.providers)) cfg.lists[name] = value.models || [];
+  if (!cfg.models[cfg.provider] && cfg.lists[cfg.provider]?.length) cfg.models[cfg.provider] = preferred(cfg.provider, cfg.lists[cfg.provider]);
+  save("jarvis.cfg", cfg);
+  renderStatus();
+}).catch(() => {}); drawer(false); };
     const del = document.createElement("button");
     del.type = "button"; del.className = "del"; del.textContent = "✕";
     del.setAttribute("aria-label", "حذف گفتگو");
@@ -371,11 +352,9 @@ function showProvider() {
   const p = $("provider").value;
   $("base-row").hidden = p !== "custom";
   $("base").value = cfg.base;
-  $("key").value = cfg.keys[p] || "";
-  $("key-link").hidden = !PROVIDERS[p].keyUrl;
-  if (PROVIDERS[p].keyUrl) $("key-link").href = PROVIDERS[p].keyUrl;
   $("test").disabled = false;
-  status(cfg.keys[p] ? "کلید ذخیره شده است." : "", "ok");
+  $("test").disabled = false;
+  status(providerAvailability[p] ? "این سرویس در سرور پیکربندی شده است." : "این سرویس هنوز در Cloudflare پیکربندی نشده است.", providerAvailability[p] ? "ok" : "bad");
   showModels(p);
 }
 
@@ -388,28 +367,32 @@ function openSettings() {
 
 async function connect() {
   const p = $("provider").value;
-  const key = $("key").value.trim();
-  const base = p === "custom" ? $("base").value.trim().replace(/\/+$/, "") : PROVIDERS[p].base;
-  if (p === "custom" && !/^https:\/\/.+/.test(base)) return status("آدرس باید با https:// شروع شود.", "bad");
-  if (!key) return status("اول کلید API را وارد کن.", "bad");
   const mine = ++attempt;
   $("test").disabled = true;
-  status("در حال اتصال…");
+  status("در حال بررسی اتصال امن سرور…");
   try {
-    const ids = await listModels(p, key, base);
+    const res = await fetch("/api/models", { cache: "no-store" });
+    if (!res.ok) throw new Error("سرور Jarvis در دسترس نیست.");
+    const data = await res.json();
     if (mine !== attempt) return;
-    if (!ids.length) { status("هیچ مدلی برای این کلید پیدا نشد.", "bad"); return; }
+    providerAvailability = Object.fromEntries(Object.entries(data.providers || {}).map(([name, value]) => [name, Boolean(value.configured)]));
+    const ids = data.providers?.[p]?.models || [];
+    if (!providerAvailability[p]) {
+      status("کلید این سرویس هنوز در Cloudflare Worker Secrets ثبت نشده است.", "bad");
+      showModels(p);
+      renderStatus();
+      return;
+    }
+    if (!ids.length) { status("برای این سرویس مدلی تعریف نشده است.", "bad"); return; }
     cfg.provider = p;
-    cfg.keys[p] = key;
     cfg.lists[p] = ids;
-    if (p === "custom") cfg.base = base;
     if (!ids.includes(cfg.models[p])) cfg.models[p] = preferred(p, ids);
     save("jarvis.cfg", cfg);
     showModels(p);
     renderStatus();
-    status("وصل شد ✓ می‌توانی مدل را عوض کنی و ببندی.", "ok");
+    status("اتصال سرور آماده است. مدل را انتخاب کن.", "ok");
   } catch (err) {
-    if (mine === attempt) status(readable(err), "bad");
+    if (mine === attempt) status(err.message || "ارتباط با سرور برقرار نشد.", "bad");
   } finally {
     if (mine === attempt) $("test").disabled = false;
   }
@@ -418,8 +401,6 @@ async function connect() {
 $("connect").onclick = openSettings;
 $("open-settings-side").onclick = openSettings;
 $("provider").onchange = showProvider;
-// A saved key belongs to one address; never carry it to a new one.
-$("base").oninput = () => { $("key").value = ""; };
 $("test").onclick = connect;
 $("settings-form").onsubmit = (e) => { e.preventDefault(); connect(); };
 $("close").onclick = () => $("settings").close();
@@ -432,11 +413,11 @@ $("model").onchange = () => {
 };
 $("forget").onclick = () => {
   const p = $("provider").value;
-  delete cfg.keys[p]; delete cfg.models[p]; delete cfg.lists[p];
+  delete cfg.models[p]; delete cfg.lists[p];
   save("jarvis.cfg", cfg);
   showProvider();
   renderStatus();
-  status("کلید حذف شد.", "ok");
+  status("انتخاب مدل محلی پاک شد.", "ok");
 };
 
 /* ---------- Theme, keyboard height, offline shell ---------- */
