@@ -419,39 +419,62 @@ async function startRecorder() {
   }
 }
 
-if (SpeechRecognition) {
-  mic.addEventListener("click", () => {
-    if (recognition) {
-      recognition.stop();
-      recognition = null;
-      return;
-    }
-    recognition = new SpeechRecognition();
-    recognition.lang = "fa-IR";
-    recognition.interimResults = true;
-    recognition.continuous = false;
-    recognition.onstart = () => setMicState(true);
-    recognition.onresult = (event) => {
-      const transcript = Array.from(event.results).map((item) => item[0].transcript).join("");
-      $("input").value = transcript;
-      grow();
-      renderSend();
-    };
-    recognition.onerror = () => { setMicState(false); recognition = null; };
-    recognition.onend = () => { setMicState(false); recognition = null; };
-    try { recognition.start(); } catch { recognition = null; setMicState(false); }
-  });
-} else {
-  mic.addEventListener("click", () => {
-    if (recorder && recorder.state !== "inactive") stopRecording();
-    else startRecorder();
-  });
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-    mic.disabled = true;
-    mic.title = "ضبط صدا در این مرورگر پشتیبانی نمی‌شود";
-  } else {
-    mic.title = "ضبط صدا و تبدیل آن به متن";
+const canRecordAudio = Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+let useRecorderFallback = !SpeechRecognition;
+
+mic.addEventListener("click", () => {
+  if (recorder && recorder.state !== "inactive") {
+    stopRecording();
+    return;
   }
+  if (useRecorderFallback) {
+    if (canRecordAudio) startRecorder();
+    else alert("ورودی صوتی در این مرورگر پشتیبانی نمی‌شود.");
+    return;
+  }
+  if (recognition) {
+    recognition.stop();
+    recognition = null;
+    return;
+  }
+  recognition = new SpeechRecognition();
+  recognition.lang = "fa-IR";
+  recognition.interimResults = true;
+  recognition.continuous = false;
+  recognition.onstart = () => setMicState(true);
+  recognition.onresult = (event) => {
+    const transcript = Array.from(event.results).map((item) => item[0].transcript).join("");
+    $("input").value = transcript;
+    grow();
+    renderSend();
+  };
+  recognition.onerror = (event) => {
+    setMicState(false);
+    recognition = null;
+    if (event.error !== "aborted" && canRecordAudio) {
+      useRecorderFallback = true;
+      mic.title = "تشخیص گفتار در دسترس نیست؛ برای ضبط صدا دوباره لمس کن";
+      alert("تشخیص گفتار این مرورگر در دسترس نیست. دوباره دکمه میکروفون را لمس کن تا صدا ضبط و به متن تبدیل شود.");
+    }
+  };
+  recognition.onend = () => { setMicState(false); recognition = null; };
+  try {
+    recognition.start();
+  } catch {
+    recognition = null;
+    setMicState(false);
+    if (canRecordAudio) {
+      useRecorderFallback = true;
+      mic.title = "ضبط صدا و تبدیل آن به متن";
+    }
+  }
+});
+
+if (!SpeechRecognition && !canRecordAudio) {
+  mic.disabled = true;
+  mic.title = "ضبط صدا در این مرورگر پشتیبانی نمی‌شود";
+} else if (useRecorderFallback) {
+  mic.title = "ضبط صدا و تبدیل آن به متن";
 }
 
 const imageFile = $("image-file");
