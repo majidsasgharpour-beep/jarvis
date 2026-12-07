@@ -46,11 +46,18 @@ async function handleTranscribe(request, env) {
   if (!(audio instanceof File) || !audio.size || audio.size > 15 * 1024 * 1024) {
     return json({ error: { message: "فایل صوتی خالی یا بزرگ‌تر از ۱۵ مگابایت است." } }, 400);
   }
-  const allowed = new Set(["audio/mp4", "audio/m4a", "audio/webm", "audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3", "audio/ogg", "audio/aac"]);
-  if (!allowed.has(audio.type)) return json({ error: { message: "قالب صوتی پشتیبانی نمی‌شود. دوباره ضبط کن." } }, 415);
+  // MediaRecorder may append codec parameters, e.g. audio/webm;codecs=opus.
+  const audioType = (audio.type || "").split(";")[0].trim().toLowerCase();
+  const allowed = new Set(["audio/mp4", "audio/m4a", "audio/x-m4a", "audio/webm", "audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3", "audio/ogg", "audio/aac"]);
+  if (!allowed.has(audioType)) return json({ error: { message: "قالب صوتی پشتیبانی نمی‌شود. دوباره ضبط کن." } }, 415);
 
+  const extension = audioType.includes("mp4") || audioType.includes("m4a") ? "m4a"
+    : audioType.includes("webm") ? "webm"
+      : audioType.includes("wav") ? "wav"
+        : audioType.includes("mpeg") || audioType.includes("mp3") ? "mp3"
+          : audioType.includes("ogg") ? "ogg" : "aac";
   const upstreamForm = new FormData();
-  upstreamForm.append("file", audio, audio.name || "recording." + (audio.type.includes("mp4") ? "mp4" : audio.type.includes("webm") ? "webm" : "audio"));
+  upstreamForm.append("file", audio, audio.name || "recording." + extension);
   upstreamForm.append("model", "whisper-1");
   upstreamForm.append("language", "fa");
   let upstream;
