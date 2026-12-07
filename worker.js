@@ -153,6 +153,7 @@ export default {
       if (request.method !== "POST") return json({ error: { message: "روش درخواست مجاز نیست." } }, 405);
       return handleTranscribe(request, env);
     }
+    if (url.pathname === "/api/chat") {
       if (request.method !== "POST") return json({ error: { message: "روش درخواست مجاز نیست." } }, 405);
       return handleChat(request, env);
     }
