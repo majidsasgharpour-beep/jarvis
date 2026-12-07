@@ -131,8 +131,8 @@ async function streamReply(history, signal, onText) {
   };
   for (;;) {
     const { done, value } = await reader.read();
-    buffer += done ? decoder.decode() + "\\n" : decoder.decode(value, { stream: true });
-    const lines = buffer.split("\\n");
+    buffer += done ? decoder.decode() + "\n" : decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
     buffer = lines.pop();
     lines.forEach(handle);
     if (done) break;
@@ -193,15 +193,7 @@ function renderHistory() {
     row.className = "item" + (chat === current ? " active" : "");
     const open = document.createElement("button");
     open.type = "button"; open.className = "open"; open.dir = "auto"; open.textContent = chat.title;
-    open.onclick = () => { current = chat; refresh();
-fetch("/api/models", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((data) => {
-  if (!data?.providers) return;
-  providerAvailability = Object.fromEntries(Object.entries(data.providers).map(([name, value]) => [name, Boolean(value.configured)]));
-  for (const [name, value] of Object.entries(data.providers)) cfg.lists[name] = value.models || [];
-  if (!cfg.models[cfg.provider] && cfg.lists[cfg.provider]?.length) cfg.models[cfg.provider] = preferred(cfg.provider, cfg.lists[cfg.provider]);
-  save("jarvis.cfg", cfg);
-  renderStatus();
-}).catch(() => {}); drawer(false); };
+    open.onclick = () => { current = chat; refresh(); drawer(false); };
     const del = document.createElement("button");
     del.type = "button"; del.className = "del"; del.textContent = "✕";
     del.setAttribute("aria-label", "حذف گفتگو");
@@ -341,7 +333,7 @@ function status(text, kind = "") {
 }
 
 function showModels(provider) {
-  const ids = cfg.keys[provider] ? cfg.lists[provider] || [] : [];
+  const ids = providerAvailability[provider] ? cfg.lists[provider] || [] : [];
   $("model").replaceChildren(...ids.map((id) => new Option(id, id)));
   $("model").value = cfg.models[provider] || "";
   $("model-row").hidden = !ids.length;
@@ -350,9 +342,6 @@ function showModels(provider) {
 function showProvider() {
   attempt++;
   const p = $("provider").value;
-  $("base-row").hidden = p !== "custom";
-  $("base").value = cfg.base;
-  $("test").disabled = false;
   $("test").disabled = false;
   status(providerAvailability[p] ? "این سرویس در سرور پیکربندی شده است." : "این سرویس هنوز در Cloudflare پیکربندی نشده است.", providerAvailability[p] ? "ok" : "bad");
   showModels(p);
@@ -376,7 +365,8 @@ async function connect() {
     const data = await res.json();
     if (mine !== attempt) return;
     providerAvailability = Object.fromEntries(Object.entries(data.providers || {}).map(([name, value]) => [name, Boolean(value.configured)]));
-    const ids = data.providers?.[p]?.models || [];
+    for (const [name, value] of Object.entries(data.providers || {})) cfg.lists[name] = value.models || [];
+    const ids = cfg.lists[p] || [];
     if (!providerAvailability[p]) {
       status("کلید این سرویس هنوز در Cloudflare Worker Secrets ثبت نشده است.", "bad");
       showModels(p);
@@ -385,7 +375,6 @@ async function connect() {
     }
     if (!ids.length) { status("برای این سرویس مدلی تعریف نشده است.", "bad"); return; }
     cfg.provider = p;
-    cfg.lists[p] = ids;
     if (!ids.includes(cfg.models[p])) cfg.models[p] = preferred(p, ids);
     save("jarvis.cfg", cfg);
     showModels(p);
@@ -441,3 +430,12 @@ window.visualViewport?.addEventListener("resize", () => {
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 refresh();
+
+fetch("/api/models", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((data) => {
+  if (!data?.providers) return;
+  providerAvailability = Object.fromEntries(Object.entries(data.providers).map(([name, value]) => [name, Boolean(value.configured)]));
+  for (const [name, value] of Object.entries(data.providers)) cfg.lists[name] = value.models || [];
+  if (!cfg.models[cfg.provider] && cfg.lists[cfg.provider]?.length) cfg.models[cfg.provider] = preferred(cfg.provider, cfg.lists[cfg.provider]);
+  save("jarvis.cfg", cfg);
+  renderStatus();
+}).catch(() => {});
