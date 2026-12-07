@@ -33,6 +33,45 @@ function imageParts(dataUrl) {
   return { inline_data: { mime_type: mimeType, data } };
 }
 
+
+async function handleTranscribe(request, env) {
+  if (!env.OPENAI_API_KEY) return json({ error: { message: "برای تبدیل صدا، مدیر پروژه باید OPENAI_API_KEY را در Cloudflare ثبت کند." } }, 503);
+  const length = Number(request.headers.get("content-length") || 0);
+  if (length > 16 * 1024 * 1024) return json({ error: { message: "حجم فایل صوتی بیش از حد مجاز است." } }, 413);
+
+  let form;
+  try { form = await request.formData(); }
+  catch { return json({ error: { message: "فایل صوتی معتبر نیست." } }, 400); }
+  const audio = form.get("audio");
+  if (!(audio instanceof File) || !audio.size || audio.size > 15 * 1024 * 1024) {
+    return json({ error: { message: "فایل صوتی خالی یا بزرگ‌تر از ۱۵ مگابایت است." } }, 400);
+  }
+  const allowed = new Set(["audio/mp4", "audio/m4a", "audio/webm", "audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3", "audio/ogg", "audio/aac"]);
+  if (!allowed.has(audio.type)) return json({ error: { message: "قالب صوتی پشتیبانی نمی‌شود. دوباره ضبط کن." } }, 415);
+
+  const upstreamForm = new FormData();
+  upstreamForm.append("file", audio, audio.name || "recording." + (audio.type.includes("mp4") ? "mp4" : audio.type.includes("webm") ? "webm" : "audio"));
+  upstreamForm.append("model", "whisper-1");
+  upstreamForm.append("language", "fa");
+  let upstream;
+  try {
+    upstream = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+      method: "POST",
+      headers: { authorization: "Bearer " + env.OPENAI_API_KEY },
+      body: upstreamForm,
+      signal: request.signal,
+    });
+  } catch { return json({ error: { message: "ارتباط با سرویس تبدیل گفتار برقرار نشد." } }, 502); }
+  if (!upstream.ok) {
+    let detail = "";
+    try { detail = (await upstream.json())?.error?.message || ""; } catch { /* non-JSON provider response */ }
+    return json({ error: { message: detail || "تبدیل گفتار ناموفق بود.", status: upstream.status } }, upstream.status);
+  }
+  const result = await upstream.json();
+  if (typeof result.text !== "string" || !result.text.trim()) return json({ error: { message: "متنی از صدای ضبط‌شده تشخیص داده نشد." } }, 422);
+  return json({ text: result.text });
+}
+
 async function handleChat(request, env) {
   const length = Number(request.headers.get("content-length") || 0);
   if (length > MAX_BODY_BYTES) return json({ error: { message: "درخواست بیش از حد بزرگ است." } }, 413);
@@ -110,7 +149,7 @@ export default {
         openrouter: { configured: Boolean(env.OPENROUTER_API_KEY), models: ["openrouter/auto"] },
       } });
     }
-    if (url.pathname === "/api/chat") {
+    if (url.pathname === "/api/transcribe") {\n      if (request.method !== "POST") return json({ error: { message: "روش درخواست مجاز نیست." } }, 405);\n      return handleTranscribe(request, env);\n    }\n    if (url.pathname === "/api/chat") {
       if (request.method !== "POST") return json({ error: { message: "روش درخواست مجاز نیست." } }, 405);
       return handleChat(request, env);
     }
