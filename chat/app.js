@@ -350,29 +350,108 @@ function grow() {
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = $("mic");
-if (!SpeechRecognition) {
-  mic.disabled = true;
-  mic.title = "مرورگر از تشخیص گفتار پشتیبانی نمی‌کند";
-} else {
-  let recognition = null;
-  let listening = false;
+let recognition = null;
+let recorder = null;
+let recordingStream = null;
+let audioChunks = [];
+let recordingTimer = null;
+
+function setMicState(recording) {
+  mic.classList.toggle("listening", recording);
+  mic.setAttribute("aria-label", recording ? "توقف ضبط" : "ورودی صوتی");
+  mic.title = recording ? "برای پایان ضبط لمس کن" : "تبدیل گفتار به متن";
+}
+
+function stopRecording() {
+  if (recorder && recorder.state !== "inactive") recorder.stop();
+}
+
+async function transcribeRecording(blob) {
+  const form = new FormData();
+  const extension = blob.type.includes("mp4") ? "mp4" : blob.type.includes("webm") ? "webm" : "audio";
+  form.append("audio", blob, "jarvis-recording." + extension);
+  const res = await fetch("/api/transcribe", { method: "POST", body: form });
+  if (!res.ok) throw await failure(res);
+  const data = await res.json();
+  const input = $("input");
+  input.value = [input.value.trim(), data.text.trim()].filter(Boolean).join(" ");
+  grow();
+  renderSend();
+  input.focus();
+}
+
+async function startRecorder() {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    alert("ضبط صدا در این مرورگر پشتیبانی نمی‌شود. در صورت امکان از مرورگر دیگری استفاده کن.");
+    return;
+  }
+  try {
+    recordingStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const candidates = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"];
+    const mimeType = candidates.find((type) => MediaRecorder.isTypeSupported?.(type));
+    recorder = new MediaRecorder(recordingStream, mimeType ? { mimeType } : undefined);
+    audioChunks = [];
+    recorder.ondataavailable = (event) => { if (event.data?.size) audioChunks.push(event.data); };
+    recorder.onerror = () => { alert("ضبط صدا با خطا روبه‌رو شد."); };
+    recorder.onstop = async () => {
+      clearTimeout(recordingTimer);
+      recordingTimer = null;
+      setMicState(false);
+      recordingStream?.getTracks().forEach((track) => track.stop());
+      recordingStream = null;
+      const blob = new Blob(audioChunks, { type: recorder.mimeType || "audio/webm" });
+      audioChunks = [];
+      if (!blob.size) return;
+      mic.disabled = true;
+      mic.title = "در حال تبدیل صدا به متن…";
+      try { await transcribeRecording(blob); }
+      catch (err) { alert(readable(err)); }
+      finally { mic.disabled = false; mic.title = "تبدیل گفتار به متن"; }
+    };
+    recorder.start();
+    setMicState(true);
+    recordingTimer = setTimeout(stopRecording, 45000);
+  } catch (err) {
+    recordingStream?.getTracks().forEach((track) => track.stop());
+    recordingStream = null;
+    setMicState(false);
+    alert(err.name === "NotAllowedError" ? "دسترسی میکروفون داده نشد. مجوز میکروفون مرورگر را بررسی کن." : "شروع ضبط صدا ممکن نشد.");
+  }
+}
+
+if (SpeechRecognition) {
   mic.addEventListener("click", () => {
-    if (listening) { recognition?.stop(); return; }
+    if (recognition) {
+      recognition.stop();
+      recognition = null;
+      return;
+    }
     recognition = new SpeechRecognition();
     recognition.lang = "fa-IR";
     recognition.interimResults = true;
     recognition.continuous = false;
-    recognition.onstart = () => { listening = true; mic.classList.add("listening"); mic.setAttribute("aria-label", "توقف ضبط"); };
+    recognition.onstart = () => setMicState(true);
     recognition.onresult = (event) => {
       const transcript = Array.from(event.results).map((item) => item[0].transcript).join("");
       $("input").value = transcript;
       grow();
       renderSend();
     };
-    recognition.onerror = () => { listening = false; mic.classList.remove("listening"); mic.setAttribute("aria-label", "ورودی صوتی"); };
-    recognition.onend = () => { listening = false; mic.classList.remove("listening"); mic.setAttribute("aria-label", "ورودی صوتی"); };
-    try { recognition.start(); } catch { listening = false; }
+    recognition.onerror = () => { setMicState(false); recognition = null; };
+    recognition.onend = () => { setMicState(false); recognition = null; };
+    try { recognition.start(); } catch { recognition = null; setMicState(false); }
   });
+} else {
+  mic.addEventListener("click", () => {
+    if (recorder && recorder.state !== "inactive") stopRecording();
+    else startRecorder();
+  });
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    mic.disabled = true;
+    mic.title = "ضبط صدا در این مرورگر پشتیبانی نمی‌شود";
+  } else {
+    mic.title = "ضبط صدا و تبدیل آن به متن";
+  }
 }
 
 const imageFile = $("image-file");
