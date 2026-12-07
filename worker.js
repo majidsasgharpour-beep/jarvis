@@ -25,7 +25,13 @@ async function handleChat(request, env) {
   if (length > MAX_BODY_BYTES) return json({ error: { message: "درخواست بیش از حد بزرگ است." } }, 413);
 
   let input;
-  try { input = await request.json(); } catch { return json({ error: { message: "بدنه درخواست معتبر نیست." } }, 400); }
+  try {
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
+      return json({ error: { message: "درخواست بیش از حد بزرگ است." } }, 413);
+    }
+    input = JSON.parse(raw);
+  } catch { return json({ error: { message: "بدنه درخواست معتبر نیست." } }, 400); }
   const { provider, model, messages } = input || {};
   const config = PROVIDERS[provider];
   if (!config) return json({ error: { message: "سرویس انتخاب‌شده پشتیبانی نمی‌شود." } }, 400);
