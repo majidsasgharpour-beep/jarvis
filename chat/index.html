@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; base-uri 'none'; form-action 'none'">
+  <title>جارویس</title>
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="جارویس">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="icon" href="icon-180.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="گفتگوها">
+      <button class="row-btn" id="new-chat" type="button"><span aria-hidden="true">＋</span> گفتگوی جدید</button>
+      <nav class="history" id="history"></nav>
+      <button class="row-btn" id="theme-btn" type="button">تغییر روشن / تاریک</button>
+      <button class="row-btn" id="open-settings-side" type="button">تنظیمات و اتصال API</button>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menu" type="button" aria-label="فهرست گفتگوها">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+        </button>
+        <div class="title"><strong>جارویس</strong><small id="model-label" dir="ltr"></small></div>
+        <button class="connect" id="connect" type="button"><i class="dot" aria-hidden="true"></i><span id="connect-text">اتصال API</span></button>
+      </header>
+
+      <section class="messages" id="messages" aria-live="polite"></section>
+
+      <form class="composer" id="composer">
+        <div class="box">
+          <textarea id="input" rows="1" dir="auto" placeholder="پیامت را بنویس…" aria-label="پیام"></textarea>
+          <button class="send" id="send" type="submit" aria-label="ارسال">
+            <svg class="i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+            <svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+          </button>
+        </div>
+        <p class="note">هوش مصنوعی ممکن است اشتباه کند. موارد مهم را بررسی کن.</p>
+      </form>
+    </main>
+  </div>
+
+  <dialog id="settings">
+    <form id="settings-form" novalidate>
+      <h2>اتصال API</h2>
+      <label>سرویس
+        <select id="provider">
+          <option value="gemini">Google Gemini</option>
+          <option value="openai">OpenAI (ChatGPT)</option>
+          <option value="openrouter">OpenRouter</option>
+          <option value="custom">سرویس دلخواه (سازگار با OpenAI)</option>
+        </select>
+      </label>
+      <label id="base-row">آدرس پایه‌ی API
+        <input id="base" type="url" dir="ltr" placeholder="https://example.com/v1" autocomplete="off">
+      </label>
+      <label>کلید API
+        <input id="key" type="password" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="کلید را اینجا بچسبان">
+      </label>
+      <a id="key-link" class="key-link" target="_blank" rel="noopener">دریافت کلید</a>
+      <button type="button" class="primary" id="test">وصل شو</button>
+      <p class="status" id="status" role="status"></p>
+      <label id="model-row">مدل
+        <select id="model" dir="ltr"></select>
+      </label>
+      <p class="hint">کلید فقط در همین گوشی ذخیره می‌شود و فقط برای همان سرویس فرستاده می‌شود.</p>
+      <p class="hint">نصب روی آیفون: در Safari دکمه‌ی اشتراک‌گذاری، بعد «Add to Home Screen».</p>
+      <div class="dialog-actions">
+        <button type="button" class="ghost" id="forget">حذف کلید</button>
+        <button type="button" class="ghost" id="close">بستن</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
