@@ -14,6 +14,14 @@
 - نام برند «پیشران»: در `index.html` و `style.css` با جست‌وجو عوض می‌شود.
 - سرفصل‌های کلاس‌ها: بخش `.modules` در `index.html`.
 
+## اپ چت (`chat/`)
+
+برای استفاده از کلیدهای ذخیره‌شده در کلودفلر، در Settings → Variables and Secrets این سه مورد را از نوع Secret اضافه کن:
+
+- `GEMINI_API_KEY`
+- `OPENAI_API_KEY`
+- `APP_PASSWORD` (یک رمز طولانی که خودت انتخاب می‌کنی)
+
 ## اجرای محلی
 
 ```

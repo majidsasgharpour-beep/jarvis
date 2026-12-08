@@ -1,5 +1,5 @@
 // Network first, so updates arrive immediately; the cache is only used offline.
-const CACHE = "jarvis-chat-v1";
+const CACHE = "jarvis-chat-v2";
 const FILES = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -14,7 +14,7 @@ self.addEventListener("activate", (e) => {
 });
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== location.origin) return; // never touch API calls
+  if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.includes("/api/")) return; // never touch API calls
   e.respondWith(
     fetch(e.request)
       .then((res) => {

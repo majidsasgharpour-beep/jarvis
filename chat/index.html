@@ -62,7 +62,7 @@
       <label id="base-row">آدرس پایه‌ی API
         <input id="base" type="url" dir="ltr" placeholder="https://example.com/v1" autocomplete="off">
       </label>
-      <label>کلید API
+      <label><span id="key-label">کلید API</span>
         <input id="key" type="password" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="کلید را اینجا بچسبان">
       </label>
       <a id="key-link" class="key-link" target="_blank" rel="noopener">دریافت کلید</a>
@@ -71,7 +71,7 @@
       <label id="model-row">مدل
         <select id="model" dir="ltr"></select>
       </label>
-      <p class="hint">کلید فقط در همین گوشی ذخیره می‌شود و فقط برای همان سرویس فرستاده می‌شود.</p>
+      <p class="hint" id="key-hint">کلید فقط در همین گوشی ذخیره می‌شود و فقط برای همان سرویس فرستاده می‌شود.</p>
       <p class="hint">نصب روی آیفون: در Safari دکمه‌ی اشتراک‌گذاری، بعد «Add to Home Screen».</p>
       <div class="dialog-actions">
         <button type="button" class="ghost" id="forget">حذف کلید</button>

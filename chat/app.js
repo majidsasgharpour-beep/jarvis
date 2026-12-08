@@ -21,8 +21,20 @@ let chats = load("jarvis.chats", []);
 let current = null; // chat on screen, null = new chat
 let active = null;  // { chat, controller } while a reply is streaming
 
-const baseOf = (provider) => (provider === "custom" ? cfg.base : PROVIDERS[provider].base);
-const connected = () => Boolean(cfg.keys[cfg.provider] && cfg.models[cfg.provider]);
+// On Cloudflare the keys can live on the server; then the app only needs a password.
+let server = null;
+const serverReady = fetch("../api/status", { cache: "no-store", signal: AbortSignal.timeout(8000) })
+  .then((res) => (res.ok ? res.json() : null))
+  .then((info) => { if (info?.server) server = info; })
+  .catch(() => {});
+
+const viaServer = (provider) => Boolean(server?.locked && server.providers?.[provider]);
+const secretOf = (provider) => (viaServer(provider) ? cfg.appPass : cfg.keys[provider]) || "";
+const baseOf = (provider) => {
+  if (viaServer(provider)) return new URL(`../api/${provider}`, location.href).href;
+  return provider === "custom" ? cfg.base : PROVIDERS[provider].base;
+};
+const connected = () => Boolean(secretOf(cfg.provider) && cfg.models[cfg.provider]);
 
 /* ---------- Markdown (all input is escaped before any tag is added) ---------- */
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -76,14 +88,18 @@ function markdown(src) {
 
 /* ---------- API ---------- */
 function headers(provider, key) {
+  if (viaServer(provider)) return { "x-app-password": encodeURIComponent(key) };
   return provider === "gemini" ? { "x-goog-api-key": key } : { Authorization: `Bearer ${key}` };
 }
 
 async function failure(res) {
   let detail = "";
+  let fromApp = false;
   try {
     const body = await res.json();
-    detail = (Array.isArray(body) ? body[0] : body)?.error?.message || "";
+    const error = (Array.isArray(body) ? body[0] : body)?.error;
+    detail = error?.message || "";
+    fromApp = Boolean(error?.app);
   } catch { /* not JSON */ }
   const known = {
     400: "درخواست پذیرفته نشد. کلید و مدل را بررسی کن.",
@@ -93,7 +109,7 @@ async function failure(res) {
     404: "این مدل یا آدرس پیدا نشد. مدل دیگری انتخاب کن.",
     429: "سقف استفاده پر شده. کمی بعد دوباره امتحان کن.",
   };
-  const err = new Error((known[res.status] || `خطای سرور (${res.status}).`) + (detail ? `\n${detail}` : ""));
+  const err = new Error(fromApp ? detail : (known[res.status] || `خطای سرور (${res.status}).`) + (detail ? `\n${detail}` : ""));
   err.shown = true;
   return err;
 }
@@ -138,7 +154,7 @@ async function streamReply(history, signal, onText) {
     url = `${baseOf(p)}/chat/completions`;
     body = { model, stream: true, messages: history.map((m) => ({ role: m.role, content: m.text })) };
   }
-  const res = await fetch(url, { method: "POST", signal, headers: { "Content-Type": "application/json", ...headers(p, cfg.keys[p]) }, body: JSON.stringify(body) });
+  const res = await fetch(url, { method: "POST", signal, headers: { "Content-Type": "application/json", ...headers(p, secretOf(p)) }, body: JSON.stringify(body) });
   if (!res.ok) throw await failure(res);
 
   const reader = res.body.getReader();
@@ -360,7 +376,7 @@ function status(text, kind = "") {
 }
 
 function showModels(provider) {
-  const ids = cfg.keys[provider] ? cfg.lists[provider] || [] : [];
+  const ids = secretOf(provider) ? cfg.lists[provider] || [] : [];
   $("model").replaceChildren(...ids.map((id) => new Option(id, id)));
   $("model").value = cfg.models[provider] || "";
   $("model-row").hidden = !ids.length;
@@ -371,16 +387,26 @@ function showProvider() {
   const p = $("provider").value;
   $("base-row").hidden = p !== "custom";
   $("base").value = cfg.base;
-  $("key").value = cfg.keys[p] || "";
-  $("key-link").hidden = !PROVIDERS[p].keyUrl;
+  const remote = viaServer(p);
+  $("key").value = secretOf(p);
+  $("key-label").textContent = remote ? "رمز اپ" : "کلید API";
+  $("key").placeholder = remote ? "همان APP_PASSWORD" : "کلید را اینجا بچسبان";
+  $("key-hint").textContent = remote
+    ? "کلید این سرویس در کلودفلر است. فقط رمز اپ را وارد کن."
+    : "کلید فقط در همین گوشی ذخیره می‌شود و فقط برای همان سرویس فرستاده می‌شود.";
+  $("forget").textContent = remote ? "حذف رمز" : "حذف کلید";
+  $("key-link").hidden = remote || !PROVIDERS[p].keyUrl;
   if (PROVIDERS[p].keyUrl) $("key-link").href = PROVIDERS[p].keyUrl;
   $("test").disabled = false;
-  status(cfg.keys[p] ? "کلید ذخیره شده است." : "", "ok");
+  if (server && !server.locked && server.providers?.[p]) status("کلید در کلودفلر هست، ولی APP_PASSWORD تنظیم نشده.", "bad");
+  else status(secretOf(p) ? "ذخیره شده است." : "", "ok");
   showModels(p);
 }
 
-function openSettings() {
+async function openSettings() {
   drawer(false);
+  await serverReady;
+  if ($("settings").open) return;
   $("provider").value = cfg.provider;
   showProvider();
   $("settings").showModal();
@@ -389,9 +415,9 @@ function openSettings() {
 async function connect() {
   const p = $("provider").value;
   const key = $("key").value.trim();
-  const base = p === "custom" ? $("base").value.trim().replace(/\/+$/, "") : PROVIDERS[p].base;
+  const base = p === "custom" ? $("base").value.trim().replace(/\/+$/, "") : baseOf(p);
   if (p === "custom" && !/^https:\/\/.+/.test(base)) return status("آدرس باید با https:// شروع شود.", "bad");
-  if (!key) return status("اول کلید API را وارد کن.", "bad");
+  if (!key) return status(viaServer(p) ? "اول رمز اپ را وارد کن." : "اول کلید API را وارد کن.", "bad");
   const mine = ++attempt;
   $("test").disabled = true;
   status("در حال اتصال…");
@@ -400,7 +426,7 @@ async function connect() {
     if (mine !== attempt) return;
     if (!ids.length) { status("هیچ مدلی برای این کلید پیدا نشد.", "bad"); return; }
     cfg.provider = p;
-    cfg.keys[p] = key;
+    if (viaServer(p)) cfg.appPass = key; else cfg.keys[p] = key;
     cfg.lists[p] = ids;
     if (p === "custom") cfg.base = base;
     if (!ids.includes(cfg.models[p])) cfg.models[p] = preferred(p, ids);
@@ -432,11 +458,12 @@ $("model").onchange = () => {
 };
 $("forget").onclick = () => {
   const p = $("provider").value;
-  delete cfg.keys[p]; delete cfg.models[p]; delete cfg.lists[p];
+  if (viaServer(p)) delete cfg.appPass; else delete cfg.keys[p];
+  delete cfg.models[p]; delete cfg.lists[p];
   save("jarvis.cfg", cfg);
   showProvider();
   renderStatus();
-  status("کلید حذف شد.", "ok");
+  status("حذف شد.", "ok");
 };
 
 /* ---------- Theme, keyboard height, offline shell ---------- */
@@ -460,3 +487,4 @@ window.visualViewport?.addEventListener("resize", () => {
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 refresh();
+serverReady.then(() => { renderStatus(); renderSend(); });

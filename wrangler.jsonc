@@ -1,8 +1,12 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "jarvis",
+  "main": "worker.js",
   "compatibility_date": "2026-10-04",
+  // Keep variables that were added in the Cloudflare dashboard.
+  "keep_vars": true,
   "assets": {
-    "directory": "."
+    "directory": ".",
+    "binding": "ASSETS"
   }
 }
